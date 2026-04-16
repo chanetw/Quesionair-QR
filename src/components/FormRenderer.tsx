@@ -3,8 +3,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Form, FormField, FieldType } from '@/types';
 import { cn, isValidEmail } from '@/lib/utils';
-import { Star, Check } from 'lucide-react';
+import { Star, Check, Shield, MapPin } from 'lucide-react';
 import { DefaultTheme, CardGroupsTheme, StepWizardTheme, MinimalTheme } from './themes';
+
+// ============================================================
+// FormRenderer — Component หลักสำหรับ render แบบสอบถาม
+// รับ: form (ข้อมูลฟอร์ม), onSubmit (callback เมื่อส่งคำตอบ), submitting, submitLabel
+// โฟลว์: ถ้าฟอร์มตั้ง require_consent จะแสดง ConsentScreen ก่อน
+//        หลังจากกด "ยืนยัน" จึงจะเข้าหน้าคำถาม
+// ============================================================
 
 interface FormRendererProps {
   form: Form;
@@ -23,13 +30,21 @@ export function FormRenderer({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
 
-  // Consent State
+  // ─── Consent State ───────────────────────────────────────
+  // consentAccepted: ผู้ใช้ผ่านหน้า consent แล้ว → แสดงคำถามได้
+  // ถ้าฟอร์มไม่ต้องการ consent ให้ข้ามหน้า consent ทันที (consentAccepted = true)
+  const [consentAccepted, setConsentAccepted] = useState(!form.require_consent);
+
+  // consentChecked: checkbox ที่ผู้ใช้ tick ใน ConsentScreen
   const [consentChecked, setConsentChecked] = useState(false);
+
+  // ข้อมูล consent ที่จะบันทึกเมื่อ submit
   const [consentLocation, setConsentLocation] = useState<{ latitude: number; longitude: number; accuracy?: number } | null>(null);
   const [consentIp, setConsentIp] = useState<string | null>(null);
   const [locationStatus, setLocationStatus] = useState<'idle' | 'requesting' | 'granted' | 'denied'>('idle');
+  const [consentTimestamp, setConsentTimestamp] = useState<string | null>(null);
 
-  // Get IP Address
+  // ─── ดึง IP Address ─────────────────────────────────────
   useEffect(() => {
     fetch('https://api.ipify.org?format=json')
       .then(res => res.json())
@@ -37,7 +52,8 @@ export function FormRenderer({
       .catch(() => setConsentIp(null));
   }, []);
 
-  // Get Location when consent is required AND location is required
+  // ─── ขอ Geolocation เมื่อผู้ใช้ tick consent ใน ConsentScreen ─
+  // ทำงานเมื่อ: ฟอร์มต้องการ location + ผู้ใช้ tick checkbox + ยังไม่ได้ขอ
   useEffect(() => {
     if (form.require_consent && form.consent_require_location && consentChecked && locationStatus === 'idle') {
       setLocationStatus('requesting');
@@ -62,6 +78,9 @@ export function FormRenderer({
     }
   }, [form.require_consent, form.consent_require_location, consentChecked, locationStatus]);
 
+  // ─── Validate field เดี่ยว ──────────────────────────────
+  // รับ: field (FormField), value (ค่าที่ผู้ใช้กรอก)
+  // คืน: string error message (ว่างถ้าไม่มี error)
   const validateField = (field: FormField, value: unknown): string => {
     if (field.required && (!value || value === '')) {
       return 'จำเป็นต้องกรอกข้อมูลนี้';
@@ -87,6 +106,8 @@ export function FormRenderer({
     return '';
   };
 
+  // ─── Validate ทุก field ──────────────────────────────────
+  // คืน: true ถ้าผ่าน, false ถ้ามี error
   const validateAll = (): boolean => {
     const newErrors: Record<string, string> = {};
 
@@ -101,6 +122,7 @@ export function FormRenderer({
     return Object.keys(newErrors).length === 0;
   };
 
+  // ─── Handler เมื่อ Submit ────────────────────────────────
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -108,18 +130,12 @@ export function FormRenderer({
       return;
     }
 
-    // Check consent if required
-    if (form.require_consent && !consentChecked) {
-      setErrors(prev => ({ ...prev, _consent: 'กรุณายินยอมก่อนส่งคำตอบ' }));
-      return;
-    }
-
-    // Build submission data with consent
+    // Build submission data พร้อม consent ที่บันทึกตั้งแต่หน้า ConsentScreen
     const submissionData: Record<string, unknown> = {
       ...responses,
       _consent: form.require_consent ? {
         given: true,
-        at: new Date().toISOString(),
+        at: consentTimestamp || new Date().toISOString(),
         ip: consentIp,
         location: consentLocation,
       } : null,
@@ -129,6 +145,15 @@ export function FormRenderer({
     setSubmitted(true);
   };
 
+  // ─── Handler เมื่อผู้ใช้ยืนยัน Consent ─────────────────
+  // บันทึกเวลา consent และเปลี่ยนสถานะให้แสดงหน้าคำถาม
+  const handleConsentAccept = () => {
+    setConsentTimestamp(new Date().toISOString());
+    setConsentAccepted(true);
+  };
+
+  // ─── Update response ────────────────────────────────────
+  // รับ: fieldId (string), value (ค่าใหม่)
   const updateResponse = (fieldId: string, value: unknown) => {
     setResponses(prev => ({ ...prev, [fieldId]: value }));
     if (errors[fieldId]) {
@@ -136,7 +161,7 @@ export function FormRenderer({
     }
   };
 
-  // Render individual field
+  // ─── Render field เดี่ยว ─────────────────────────────────
   const renderField = useCallback((field: FormField) => {
     return (
       <FieldControl
@@ -147,7 +172,7 @@ export function FormRenderer({
     );
   }, [responses]);
 
-  // Get accent color from form
+  // ─── Get accent color ────────────────────────────────────
   const getAccentColor = useCallback(() => {
     const colorMap: Record<string, string> = {
       blue: '#2563EB',
@@ -167,21 +192,21 @@ export function FormRenderer({
     return colorMap[form.accent_color || 'blue'] || '#2563EB';
   }, [form.accent_color, form.accent_custom_color]);
 
-  // Render submit button
+  // ─── Render submit button ──────────────────────────────
   const renderSubmitButton = useCallback(() => {
     const accentColor = getAccentColor();
     return (
       <button
         type="submit"
-        disabled={submitting || (form.require_consent && !consentChecked)}
+        disabled={submitting}
         className={cn(
           "w-full py-3 px-6 rounded-lg font-medium text-white transition-all",
-          submitting || (form.require_consent && !consentChecked)
+          submitting
             ? "bg-slate-400 cursor-not-allowed"
             : "hover:opacity-90 active:scale-[0.98]"
         )}
         style={{
-          backgroundColor: submitting || (form.require_consent && !consentChecked) ? undefined : accentColor
+          backgroundColor: submitting ? undefined : accentColor
         }}
       >
         {submitting ? (
@@ -197,8 +222,9 @@ export function FormRenderer({
         )}
       </button>
     );
-  }, [submitting, form.require_consent, consentChecked, submitLabel, getAccentColor]);
+  }, [submitting, submitLabel, getAccentColor]);
 
+  // ─── หน้าสำเร็จ ──────────────────────────────────────────
   if (submitted) {
     return (
       <div className="text-center py-12">
@@ -215,21 +241,33 @@ export function FormRenderer({
     );
   }
 
+  // ─── แสดง ConsentScreen ก่อนคำถาม (ถ้ายังไม่ยืนยัน) ─────
+  if (form.require_consent && !consentAccepted) {
+    return (
+      <ConsentScreen
+        form={form}
+        consentChecked={consentChecked}
+        locationStatus={locationStatus}
+        accentColor={getAccentColor()}
+        onConsentChange={setConsentChecked}
+        onAccept={handleConsentAccept}
+      />
+    );
+  }
+
+  // ─── Theme props ────────────────────────────────────────
+  // ส่งให้ theme components ทุกตัว (ไม่มี consent props แล้ว เพราะย้ายไป ConsentScreen)
   const themeProps = {
     form,
     responses,
     errors,
-    consentChecked,
-    consentLocation,
-    locationStatus,
     submitting,
     onResponseChange: updateResponse,
-    onConsentChange: setConsentChecked,
     renderField,
     renderSubmitButton,
   };
 
-  // Select theme based on form.theme
+  // ─── เลือก Theme และ render ──────────────────────────────
   const theme = form.theme || 'default';
 
   return (
@@ -242,7 +280,166 @@ export function FormRenderer({
   );
 }
 
-// ==================== Field Control Component ====================
+// ============================================================
+// ConsentScreen — หน้าแสดง Consent ก่อนคำถาม
+// รับ: form, consentChecked, locationStatus, accentColor,
+//      onConsentChange (callback เมื่อ tick checkbox),
+//      onAccept (callback เมื่อกดปุ่ม "ยืนยันและเริ่มทำ")
+// ============================================================
+
+interface ConsentScreenProps {
+  form: Form;
+  consentChecked: boolean;
+  locationStatus: 'idle' | 'requesting' | 'granted' | 'denied';
+  accentColor: string;
+  onConsentChange: (checked: boolean) => void;
+  onAccept: () => void;
+}
+
+function ConsentScreen({
+  form,
+  consentChecked,
+  locationStatus,
+  accentColor,
+  onConsentChange,
+  onAccept,
+}: ConsentScreenProps) {
+  // คำนวณ banner color สำหรับ header
+  const colorMap: Record<string, string> = {
+    blue: '#2563EB',
+    black: '#0F172A',
+    white: '#FFFFFF',
+  };
+  const bannerColor = form.banner_color === 'custom' && form.banner_custom_color
+    ? form.banner_custom_color
+    : (colorMap[form.banner_color || 'blue'] || '#2563EB');
+  const isWhiteBanner = bannerColor.toLowerCase() === '#ffffff';
+
+  // ปรับ brightness สำหรับ gradient
+  const adjustBrightness = (hex: string, percent: number) => {
+    hex = hex.replace('#', '');
+    let r = parseInt(hex.substring(0, 2), 16);
+    let g = parseInt(hex.substring(2, 4), 16);
+    let b = parseInt(hex.substring(4, 6), 16);
+    r = Math.min(255, Math.max(0, r + (r * percent / 100)));
+    g = Math.min(255, Math.max(0, g + (g * percent / 100)));
+    b = Math.min(255, Math.max(0, b + (b * percent / 100)));
+    const toHex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+    return '#' + toHex(r) + toHex(g) + toHex(b);
+  };
+
+  const bannerStyle = form.banner_mode === 'solid'
+    ? { backgroundColor: bannerColor }
+    : { background: `linear-gradient(135deg, ${bannerColor} 0%, ${adjustBrightness(bannerColor, 20)} 100%)` };
+
+  // Logo size
+  const logoSizeMap: Record<string, string> = { small: 'h-12', medium: 'h-20', large: 'h-28' };
+  const logoSizeClass = logoSizeMap[form.logo_size || 'medium'] || 'h-20';
+
+  return (
+    <div className="bg-white rounded-xl overflow-hidden shadow-lg">
+      {/* Header — เหมือน DefaultTheme */}
+      <div
+        className={`p-5 md:p-8 text-center ${isWhiteBanner ? 'text-slate-800 border-b border-slate-200' : 'text-white'}`}
+        style={bannerStyle}
+      >
+        {form.logo_url ? (
+          <>
+            <img
+              src={form.logo_url}
+              alt={form.title || 'Logo'}
+              className={`${logoSizeClass} object-contain mb-4 ${form.logo_position === 'center' ? 'mx-auto' :
+                form.logo_position === 'right' ? 'ml-auto' : 'mr-auto'}`}
+            />
+            <h1 className="text-lg md:text-xl lg:text-2xl font-bold">{form.title}</h1>
+          </>
+        ) : (
+          <h1 className="text-2xl md:text-3xl lg:text-4xl font-bold">
+            {form.title || 'แบบสอบถาม'}
+          </h1>
+        )}
+        {form.description && (
+          <p className={`max-w-2xl mx-auto mt-3 text-sm md:text-base ${isWhiteBanner ? 'text-slate-600' : 'text-white/80'}`}>
+            {form.description}
+          </p>
+        )}
+      </div>
+
+      {/* Consent Content */}
+      <div className="p-5 md:p-8 space-y-6">
+        {/* Consent Card */}
+        <div className="bg-green-50 rounded-xl p-5 border-2 border-green-200">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
+              <Shield className="w-5 h-5 text-green-600" />
+            </div>
+            <h2 className="text-lg font-semibold text-green-900">
+              {form.consent_heading || 'การยินยอม'}
+            </h2>
+          </div>
+
+          {/* เนื้อหา Consent */}
+          {form.consent_text && (
+            <div className="bg-white rounded-lg p-4 mb-5 border border-green-200">
+              <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                {form.consent_text}
+              </p>
+            </div>
+          )}
+
+          {/* Checkbox ยินยอม */}
+          <label className="flex items-start gap-3 cursor-pointer bg-white p-4 rounded-lg border-2 border-green-200 hover:border-green-400 transition-colors">
+            <input
+              type="checkbox"
+              checked={consentChecked}
+              onChange={(e) => onConsentChange(e.target.checked)}
+              className="w-5 h-5 mt-0.5 rounded border-2 border-green-300 flex-shrink-0"
+              style={{ accentColor: accentColor }}
+            />
+            <span className="text-sm text-green-800 font-medium">
+              ข้าพเจ้าได้อ่านและยินยอมตามข้อความข้างต้น
+            </span>
+          </label>
+
+          {/* Location Status — แสดงเมื่อ tick และต้องการ location */}
+          {form.consent_require_location && consentChecked && (
+            <div className="mt-3 flex items-center gap-2 text-sm text-green-700 ml-2">
+              <MapPin className="w-4 h-4 flex-shrink-0" />
+              {locationStatus === 'requesting' && <span>กำลังขอตำแหน่งที่ตั้ง...</span>}
+              {locationStatus === 'granted' && <span className="text-green-600">✓ ได้รับตำแหน่งแล้ว</span>}
+              {locationStatus === 'denied' && <span className="text-amber-600">⚠ ไม่สามารถเข้าถึงตำแหน่งได้</span>}
+            </div>
+          )}
+        </div>
+
+        {/* ปุ่มยืนยัน — disabled ถ้ายังไม่ tick */}
+        <button
+          type="button"
+          disabled={!consentChecked}
+          onClick={onAccept}
+          className={cn(
+            "w-full py-3.5 px-6 rounded-xl font-medium text-white transition-all",
+            consentChecked
+              ? "hover:opacity-90 active:scale-[0.98]"
+              : "bg-slate-300 cursor-not-allowed"
+          )}
+          style={consentChecked ? { backgroundColor: accentColor } : {}}
+        >
+          ยืนยันและเริ่มทำแบบสอบถาม →
+        </button>
+
+        <p className="text-center text-xs text-slate-400">
+          ข้อมูลของคุณจะถูกเก็บรักษาอย่างปลอดภัย
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// FieldControl — Render input สำหรับแต่ละ field type
+// รับ: field (FormField), value (ค่าปัจจุบัน), onChange (callback)
+// ============================================================
 
 interface FieldControlProps {
   field: FormField;
@@ -556,7 +753,10 @@ function FieldControl({ field, value, onChange }: FieldControlProps) {
   }
 }
 
-// ==================== Rating Component ====================
+// ============================================================
+// RatingInput — Input สำหรับ field type 'rating' (ดาว)
+// รับ: value (จำนวนดาวที่เลือก), max (ดาวสูงสุด), onChange
+// ============================================================
 
 function RatingInput({
   value,
@@ -594,7 +794,10 @@ function RatingInput({
   );
 }
 
-// ==================== Scale Component ====================
+// ============================================================
+// ScaleInput — Input สำหรับ field type 'scale' (ตัวเลข min–max)
+// รับ: value (ค่าที่เลือก), min, max, onChange
+// ============================================================
 
 function ScaleInput({
   value,

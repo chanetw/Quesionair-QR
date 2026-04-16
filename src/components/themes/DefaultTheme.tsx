@@ -1,18 +1,24 @@
 'use client';
 
 import { Form, FormField } from '@/types';
-import { Shield, MapPin } from 'lucide-react';
+
+// ============================================================
+// DefaultTheme — Theme เริ่มต้นสำหรับ render ฟอร์ม
+// รับ: form, responses, errors, submitting,
+//      onResponseChange, renderField, renderSubmitButton
+// หมายเหตุ: Consent ถูกย้ายไปแสดงที่ ConsentScreen ใน FormRenderer
+//           theme นี้จะแสดงเฉพาะคำถามและปุ่ม submit
+// ============================================================
 
 interface DefaultThemeProps {
   form: Form;
-  consentChecked: boolean;
-  locationStatus: 'idle' | 'requesting' | 'granted' | 'denied';
-  onConsentChange: (checked: boolean) => void;
   renderField: (field: FormField) => React.ReactNode;
   renderSubmitButton: () => React.ReactNode;
 }
 
-// Get logo size classes
+// ─── Get logo size classes ───────────────────────────────────
+// รับ: size (string: 'small' | 'medium' | 'large')
+// คืน: Tailwind class สำหรับขนาด logo
 const getLogoSizeClasses = (size?: string) => {
   switch (size) {
     case 'small':
@@ -25,7 +31,9 @@ const getLogoSizeClasses = (size?: string) => {
   }
 };
 
-// Get banner color
+// ─── Get banner color ────────────────────────────────────────
+// รับ: form (Form)
+// คืน: hex color string
 const getBannerColor = (form: Form) => {
   const colorMap: Record<string, string> = {
     blue: '#2563EB',
@@ -39,7 +47,9 @@ const getBannerColor = (form: Form) => {
   return colorMap[form.banner_color || 'blue'] || '#2563EB';
 };
 
-// Get accent color
+// ─── Get accent color ────────────────────────────────────────
+// รับ: form (Form)
+// คืน: hex color string
 const getAccentColor = (form: Form) => {
   const colorMap: Record<string, string> = {
     blue: '#2563EB',
@@ -59,7 +69,9 @@ const getAccentColor = (form: Form) => {
   return colorMap[form.accent_color || 'blue'] || '#2563EB';
 };
 
-// Adjust brightness for gradient
+// ─── Adjust brightness สำหรับ gradient ──────────────────────
+// รับ: hex (string), percent (number: บวก=สว่างขึ้น ลบ=มืดลง)
+// คืน: hex color string ที่ปรับแล้ว
 const adjustBrightness = (hex: string, percent: number) => {
   hex = hex.replace('#', '');
   let r = parseInt(hex.substring(0, 2), 16);
@@ -76,9 +88,6 @@ const adjustBrightness = (hex: string, percent: number) => {
 
 export function DefaultTheme({
   form,
-  consentChecked,
-  locationStatus,
-  onConsentChange,
   renderField,
   renderSubmitButton,
 }: DefaultThemeProps) {
@@ -87,13 +96,6 @@ export function DefaultTheme({
   const accentColor = getAccentColor(form);
   const bannerMode = form.banner_mode || 'gradient';
   const isWhiteBanner = bannerColor.toLowerCase() === '#ffffff';
-
-  console.log('DefaultTheme banner:', {
-    banner_color: form.banner_color,
-    banner_custom_color: form.banner_custom_color,
-    banner_mode: form.banner_mode,
-    computedColor: bannerColor
-  });
 
   // Generate banner style
   const getBannerStyle = () => {
@@ -120,8 +122,8 @@ export function DefaultTheme({
               src={form.logo_url}
               alt={form.title || 'Logo'}
               className={`${logoSizeClass} object-contain mb-4 ${form.logo_position === 'center' ? 'mx-auto' :
-                  form.logo_position === 'right' ? 'ml-auto' :
-                    'mr-auto'
+                form.logo_position === 'right' ? 'ml-auto' :
+                  'mr-auto'
                 }`}
             />
             <h1 className="text-lg md:text-xl lg:text-2xl font-bold">
@@ -140,9 +142,9 @@ export function DefaultTheme({
         )}
       </div>
 
-      {/* Form Content */}
+      {/* Form Content — แสดงคำถามทั้งหมด */}
       <div className="p-4 sm:p-5 md:p-6 lg:p-8 space-y-6">
-        {/* Calculate question numbers excluding section/heading/info_box */}
+        {/* นับเลขคำถาม (ยกเว้น section/heading/info_box) */}
         {(() => {
           let questionNumber = 0;
           return form.fields.map((field) => {
@@ -183,7 +185,7 @@ export function DefaultTheme({
               );
             }
 
-            // Regular question field
+            // Regular question field — มีเลขกำกับ
             questionNumber++;
             return (
               <div key={field.id} className="space-y-2">
@@ -212,62 +214,9 @@ export function DefaultTheme({
           });
         })()}
 
-        {/* Consent Section */}
-        {form.require_consent && (
-          <div className="border-t border-green-200 pt-6 mt-6">
-            <div className="bg-green-50 rounded-xl p-4 border-2 border-green-200">
-              <div className="flex items-start gap-3">
-                <Shield className="w-5 h-5 text-green-600 mt-0.5" />
-                <div className="flex-1">
-                  <h4 className="font-medium text-green-900 mb-2">
-                    {form.consent_heading || 'การยินยอม'}
-                  </h4>
-                  {form.consent_text && (
-                    <p className="text-sm text-green-700 mb-4 whitespace-pre-line">
-                      {form.consent_text}
-                    </p>
-                  )}
-                  <label className="flex items-start gap-3 cursor-pointer bg-white p-3 rounded-lg border border-green-200">
-                    <input
-                      type="checkbox"
-                      checked={consentChecked}
-                      onChange={(e) => onConsentChange(e.target.checked)}
-                      className="w-5 h-5 mt-0.5 rounded border-2 border-green-300"
-                      style={{ accentColor: accentColor }}
-                    />
-                    <span className="text-sm text-green-800 font-medium">
-                      ข้าพเจ้าได้อ่านและยินยอมตามข้อความข้างต้น
-                    </span>
-                  </label>
-                  {form.consent_require_location && consentChecked && (
-                    <div className="mt-3 flex items-center gap-2 text-sm">
-                      <MapPin className="w-4 h-4" />
-                      {locationStatus === 'requesting' && (
-                        <span className="text-slate-500">กำลังขอตำแหน่ง...</span>
-                      )}
-                      {locationStatus === 'granted' && (
-                        <span className="text-green-600">ได้รับตำแหน่งแล้ว</span>
-                      )}
-                      {locationStatus === 'denied' && (
-                        <span className="text-amber-600">ไม่สามารถเข้าถึงตำแหน่งได้</span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Submit Button */}
         <div className="pt-4">
-          <button
-            type="submit"
-            className="w-full py-3 px-6 rounded-xl font-medium text-white transition-all hover:opacity-90 active:scale-[0.98]"
-            style={{ backgroundColor: accentColor }}
-          >
-            ส่งคำตอบ
-          </button>
+          {renderSubmitButton()}
         </div>
       </div>
     </div>

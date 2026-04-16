@@ -1,12 +1,18 @@
 # ============================================
-# Docker Compose for Questionair QR
-# Includes: Next.js App + PostgreSQL
+# Docker Compose — ระบบ Local / Development
+# Services: Next.js App + PostgreSQL (ในตัว)
+# Port App: 1880  |  Port DB: 5433
 # ============================================
 
 version: '3.8'
 
 services:
-  # PostgreSQL Database
+
+  # ─────────────────────────────────────────
+  # PostgreSQL Database (local)
+  # - รันอยู่ภายใน Docker network เดียวกับ app
+  # - ใช้ port 5433 บน host (หลีกเลี่ยงชนกับ 5432 local)
+  # ─────────────────────────────────────────
   postgres:
     image: postgres:15-alpine
     container_name: questionair-postgres
@@ -21,33 +27,40 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./setup_postgresql.sql:/docker-entrypoint-initdb.d/01-setup.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U complaint -d complaint_qr_db"]
+      test: [ "CMD-SHELL", "pg_isready -U complaint -d complaint_qr_db" ]
       interval: 5s
       timeout: 5s
       retries: 5
     networks:
       - questionair-network
 
-  # Next.js Application
+  # ─────────────────────────────────────────
+  # Next.js Application (local)
+  # - เชื่อม DB ผ่าน service name "postgres" ภายใน network
+  # - รันที่ port 1880
+  # ─────────────────────────────────────────
   app:
     build:
       context: .
       dockerfile: Dockerfile
+    image: questionair-app:2.3.2
     container_name: questionair-app
     restart: unless-stopped
     ports:
       - "1880:1880"
     environment:
-      # Database Connection
+      # Database Connection (ใช้ service name แทน IP)
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_USERNAME: complaint
       DATABASE_PASSWORD: 5wRV%C%9
       DATABASE_NAME: complaint_qr_db
       DATABASE_URL: postgresql://complaint:5wRV%C%9@postgres:5432/complaint_qr_db
-      
+
       # Application
       NODE_ENV: production
+      PORT: 1880
+      HOSTNAME: "0.0.0.0"
       NEXT_PUBLIC_APP_URL: http://localhost:1880
     depends_on:
       postgres:

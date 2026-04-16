@@ -1,16 +1,24 @@
 # ============================================
-# Docker Compose for Production
-# Uses external PostgreSQL @ senxgroup.com
+# Docker Compose — ระบบ Production
+# Services: Next.js App เท่านั้น
+# DB: PostgreSQL ภายนอก @ senxgroup.com (172.18.0.2)
+# Port App: 1881
 # ============================================
 
 version: '3.8'
 
 services:
-  # Next.js Application Only
+
+  # ─────────────────────────────────────────
+  # Next.js Application (production)
+  # - ไม่มี PostgreSQL ในตัว — เชื่อม DB ภายนอก
+  # - รันที่ port 1881 (แยกจาก local system ที่ 1880)
+  # ─────────────────────────────────────────
   app:
     build:
       context: .
       dockerfile: Dockerfile
+    image: questionair-app:2.3.2
     container_name: questionair-app-prod
     restart: unless-stopped
     ports:
@@ -23,16 +31,20 @@ services:
       DATABASE_PASSWORD: 5wRV%C%9
       DATABASE_NAME: complaint_qr_db
       DATABASE_URL: postgresql://complaint:5wRV%C%9@172.18.0.2:5432/complaint_qr_db
-      
+
       # Application
       NODE_ENV: production
+      PORT: 1881
+      HOSTNAME: "0.0.0.0"
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:1881}
-      
-      # Optional: CSS API
+
+      # Optional: CSS API Key
       CSS_API_KEY: ${CSS_API_KEY:-}
     networks:
       - questionair-network
 
 networks:
   questionair-network:
+    # ใช้ external network เดียวกับ Docker host
+    # เพื่อให้เชื่อมต่อ DB ที่ IP 172.18.0.2 ได้
     driver: bridge

@@ -2,19 +2,24 @@
 
 import { useMemo } from 'react';
 import { Form, FormField } from '@/types';
-import { Shield, MapPin, Layers } from 'lucide-react';
+import { Layers } from 'lucide-react';
+
+// ============================================================
+// CardGroupsTheme — Theme แบบ Card สำหรับกลุ่มคำถาม
+// รับ: form, renderField, renderSubmitButton
+// หมายเหตุ: Consent ถูกย้ายไปแสดงที่ ConsentScreen ใน FormRenderer
+//           theme นี้แสดงเฉพาะคำถามที่จัดกลุ่มเป็น card
+// ============================================================
 
 interface CardGroupsThemeProps {
   form: Form;
-  consentChecked: boolean;
-  locationStatus: 'idle' | 'requesting' | 'granted' | 'denied';
-  onConsentChange: (checked: boolean) => void;
   renderField: (field: FormField) => React.ReactNode;
   renderSubmitButton: () => React.ReactNode;
 }
 
-// Group fields by section markers only
-// Section starts new card, Heading is just a text element inside the card
+// ─── จัดกลุ่ม fields ตาม section marker ─────────────────────
+// รับ: fields (FormField[])
+// คืน: { introBoxes, groups } — introBoxes คือ info_box ก่อน section แรก
 function groupFields(fields: FormField[]): {
   introBoxes: FormField[];
   groups: { title: string; fields: (FormField | { type: 'heading_render'; label: string; helpText?: string })[] }[]
@@ -26,25 +31,22 @@ function groupFields(fields: FormField[]): {
   const introBoxes: FormField[] = [];
 
   fields.forEach((field) => {
-    // Info boxes before first section are intro boxes
+    // Info boxes ก่อน section แรก → intro boxes
     if (!foundFirstSection && field.type === 'info_box') {
       introBoxes.push(field);
       return;
     }
 
-    // Section field = start new group with this title
+    // Section field = เริ่มกลุ่มใหม่ด้วย label ของ section
     if (field.type === 'section') {
       foundFirstSection = true;
-      // Save previous group if has fields
       if (currentGroup.length > 0) {
         groups.push({ title: currentTitle, fields: currentGroup });
         currentGroup = [];
       }
-      // Use this field's label as new group title
       currentTitle = field.label || 'หัวข้อใหม่';
-      // Don't include section field itself in the group (it's just a marker)
     }
-    // Heading field = render as text element inside current group
+    // Heading field = render เป็น text element ภายในกลุ่ม
     else if (field.type === 'heading') {
       foundFirstSection = true;
       currentGroup.push({
@@ -58,7 +60,7 @@ function groupFields(fields: FormField[]): {
     }
   });
 
-  // Add remaining fields as last group
+  // เพิ่มกลุ่มสุดท้าย
   if (currentGroup.length > 0) {
     groups.push({ title: currentTitle, fields: currentGroup });
   }
@@ -66,73 +68,48 @@ function groupFields(fields: FormField[]): {
   return { introBoxes, groups };
 }
 
-// Get logo size classes
+// ─── Logo size classes ───────────────────────────────────────
 const getLogoSizeClasses = (size?: string) => {
   switch (size) {
-    case 'small':
-      return 'h-12';
-    case 'large':
-      return 'h-24';
+    case 'small': return 'h-12';
+    case 'large': return 'h-24';
     case 'medium':
-    default:
-      return 'h-16';
+    default: return 'h-16';
   }
 };
 
-// Get banner color
+// ─── Banner color ────────────────────────────────────────────
 const getBannerColor = (form: Form) => {
-  const colorMap: Record<string, string> = {
-    blue: '#2563EB',
-    black: '#0F172A',
-    white: '#FFFFFF',
-  };
-
-  if (form.banner_color === 'custom' && form.banner_custom_color) {
-    return form.banner_custom_color;
-  }
+  const colorMap: Record<string, string> = { blue: '#2563EB', black: '#0F172A', white: '#FFFFFF' };
+  if (form.banner_color === 'custom' && form.banner_custom_color) return form.banner_custom_color;
   return colorMap[form.banner_color || 'blue'] || '#2563EB';
 };
 
-// Get accent color
+// ─── Accent color ────────────────────────────────────────────
 const getAccentColor = (form: Form) => {
   const colorMap: Record<string, string> = {
-    blue: '#2563EB',
-    sky: '#0EA5E9',
-    teal: '#0D9488',
-    emerald: '#059669',
-    violet: '#7C3AED',
-    rose: '#E11D48',
-    orange: '#EA580C',
-    slate: '#475569',
-    black: '#0F172A',
+    blue: '#2563EB', sky: '#0EA5E9', teal: '#0D9488', emerald: '#059669',
+    violet: '#7C3AED', rose: '#E11D48', orange: '#EA580C', slate: '#475569', black: '#0F172A',
   };
-
-  if (form.accent_color === 'custom' && form.accent_custom_color) {
-    return form.accent_custom_color;
-  }
+  if (form.accent_color === 'custom' && form.accent_custom_color) return form.accent_custom_color;
   return colorMap[form.accent_color || 'blue'] || '#2563EB';
 };
 
-// Adjust brightness for gradient
+// ─── Adjust brightness สำหรับ gradient ──────────────────────
 const adjustBrightness = (hex: string, percent: number) => {
   hex = hex.replace('#', '');
   let r = parseInt(hex.substring(0, 2), 16);
   let g = parseInt(hex.substring(2, 4), 16);
   let b = parseInt(hex.substring(4, 6), 16);
-
   r = Math.min(255, Math.max(0, r + (r * percent / 100)));
   g = Math.min(255, Math.max(0, g + (g * percent / 100)));
   b = Math.min(255, Math.max(0, b + (b * percent / 100)));
-
   const toHex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
   return '#' + toHex(r) + toHex(g) + toHex(b);
 };
 
 export function CardGroupsTheme({
   form,
-  consentChecked,
-  locationStatus,
-  onConsentChange,
   renderField,
   renderSubmitButton,
 }: CardGroupsThemeProps) {
@@ -145,19 +122,14 @@ export function CardGroupsTheme({
 
   // Generate banner style
   const getBannerStyle = () => {
-    if (bannerMode === 'solid') {
-      return { backgroundColor: bannerColor };
-    }
-    // Gradient mode
+    if (bannerMode === 'solid') return { backgroundColor: bannerColor };
     const lighterColor = adjustBrightness(bannerColor, 20);
-    return {
-      background: `linear-gradient(135deg, ${bannerColor} 0%, ${lighterColor} 100%)`,
-    };
+    return { background: `linear-gradient(135deg, ${bannerColor} 0%, ${lighterColor} 100%)` };
   };
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 bg-white rounded-xl p-6 shadow-sm">
-      {/* Header Card - Title always centered, logo position independent */}
+      {/* Header Card */}
       <div
         className={`rounded-2xl p-5 md:p-8 shadow-xl text-center ${isWhiteBanner ? 'text-slate-800 border border-slate-200' : 'text-white'}`}
         style={getBannerStyle()}
@@ -167,9 +139,7 @@ export function CardGroupsTheme({
             src={form.logo_url}
             alt="Logo"
             className={`${logoSizeClass} object-contain mb-4 ${form.logo_position === 'center' ? 'mx-auto' :
-              form.logo_position === 'right' ? 'ml-auto' :
-                'mr-auto'
-              }`}
+              form.logo_position === 'right' ? 'ml-auto' : 'mr-auto'}`}
           />
         )}
         <h1 className="text-xl md:text-2xl lg:text-3xl font-bold mb-2">
@@ -182,7 +152,7 @@ export function CardGroupsTheme({
         )}
       </div>
 
-      {/* Intro Info Boxes (before first section) - no card border */}
+      {/* Intro Info Boxes (ก่อน section แรก) */}
       {introBoxes.length > 0 && (
         <div className="space-y-4">
           {introBoxes.map((field) => (
@@ -200,7 +170,7 @@ export function CardGroupsTheme({
         </div>
       )}
 
-      {/* Field Groups */}
+      {/* Field Groups — แต่ละ group แสดงเป็น card */}
       {groups.map((group, groupIndex) => (
         <div
           key={groupIndex}
@@ -269,55 +239,9 @@ export function CardGroupsTheme({
         </div>
       ))}
 
-      {/* Consent Card - White background with green accents */}
-      {form.require_consent && (
-        <div className="bg-white rounded-xl shadow-md border-2 border-slate-200 overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 bg-slate-50">
-            <div className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-green-600" />
-              <h4 className="font-medium text-slate-900">
-                {form.consent_heading || 'การยินยอม'}
-              </h4>
-            </div>
-          </div>
-          <div className="p-6">
-            {form.consent_text && (
-              <div className="bg-slate-50 rounded-lg p-4 mb-4 text-sm text-slate-700 border border-slate-200">
-                {form.consent_text}
-              </div>
-            )}
-            <label className="flex items-start gap-3 cursor-pointer p-3 bg-green-50 rounded-lg border border-green-200">
-              <input
-                type="checkbox"
-                checked={consentChecked}
-                onChange={(e) => onConsentChange(e.target.checked)}
-                className="w-5 h-5 mt-0.5 rounded border-2 border-green-300 text-green-600 focus:ring-green-500"
-              />
-              <span className="text-sm text-green-800 font-medium">
-                ข้าพเจ้าได้อ่านและยินยอมตามข้อความข้างต้น
-              </span>
-            </label>
-            {form.consent_require_location && consentChecked && (
-              <div className="mt-3 flex items-center gap-2 text-sm ml-8 text-green-600">
-                <MapPin className="w-4 h-4" />
-                {locationStatus === 'requesting' && 'กำลังขอตำแหน่ง...'}
-                {locationStatus === 'granted' && 'ได้รับตำแหน่งแล้ว'}
-                {locationStatus === 'denied' && 'ไม่สามารถเข้าถึงตำแหน่งได้'}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Submit */}
       <div className="pt-2">
-        <button
-          type="submit"
-          className="w-full py-3 px-6 rounded-xl font-medium text-white transition-all hover:opacity-90 active:scale-[0.98]"
-          style={{ backgroundColor: accentColor }}
-        >
-          ส่งคำตอบ
-        </button>
+        {renderSubmitButton()}
       </div>
     </div>
   );
